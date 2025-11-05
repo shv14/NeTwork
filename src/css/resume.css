@@ -1,0 +1,19 @@
+/* resume.css */
+
+/* Default styles for the printable content */
+.printable-content {
+    padding: 20px; /* Default padding for screen */
+  }
+  
+  /* Print-specific padding styles */
+  @media print {
+    .print-padding {
+      padding: 40px; /* Increase padding specifically for print */
+    }
+  }
+
+  @media print {
+    @page {
+      padding: 40px;
+    }
+  }
