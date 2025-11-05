@@ -97,7 +97,9 @@ const signIn = async (req, res, next) => {
         }
 
     } catch (error) {
-        next(error)
+        return res.status(500).json({
+            error: "Internal server error. Sign in failed."
+        })
     }
 };
 
@@ -111,12 +113,12 @@ const signOut = async (req, res, next) => {
                 'DELETE FROM tokens WHERE access_token = ?', [token]
             );
 
-            // await log(
-            //     req,
-            //     LOG_MESSAGE.LOGOUT_SUCCESS,
-            //     LOG_TYPE.LOGOUT,
-            //     LOG_LEVEL.INFO
-            // );
+            await log(
+                req,
+                LOG_MESSAGE.LOGOUT_SUCCESS,
+                LOG_TYPE.LOGOUT,
+                LOG_LEVEL.INFO
+            );
 
             return res.status(200).json({
                 message: "Logout Successful"
@@ -128,7 +130,9 @@ const signOut = async (req, res, next) => {
             });
         }
     } catch (error) {
-        next(error)
+        return res.status(500).json({
+            error: "Internal server error. Signout."
+        })
     }
 };
 
@@ -199,15 +203,74 @@ const signUp = async (req, res, next) => {
         }
 
     } catch (error) {
-        next(error)
+        return res.status(500).json({
+            error: "Internal server error. Signup failed."
+        })
     }
 };
 
-const refreshToken = (req, res, next) => {
+const refreshToken = async (req, res) => {
     try {
+        const { refreshToken } = req.body;
+        if (!refreshToken) return res.status(400).json({
+            error: "Refresh token not found."
+        })
+
+        const [tokens] = await pool.query(
+            'SELECT user_id, refresh_token FROM tokens WHERE refresh_token = ?',
+            [refreshToken]
+        )
+
+        const existingToken = tokens[0];
+        if (!existingToken) return res.status(404).json({
+            error: "Invalid refresh token."
+        })
+
+        const [users] = await pool.query(
+            'SELECT user_id, email, is_active FROM users WHERE id = ?',
+            [existingToken.user_id]
+        )
+
+        const existingUser = users[0];
+        if (!existingUser && !existingUser.is_active) return res.status(404).json({
+            error: "Invalid refresh token."
+        })
+
+        const refreshTokenExp = jwt.decode(existingToken.refresh_token).exp * 1000
+        if (Date.now() >= refreshTokenExp) {
+            await pool.query(
+                'DELETE FROM tokens WHERE refresh_token = ?',
+                [existingToken.refresh_token]
+            )
+
+            return res.status(401).json({
+                message: "Expired refresh token."
+            })
+        }
+
+        const payload = { id: existingUser.id, email: existingUser.email };
+
+        const accessToken = jwt.sign(payload, ACCESS_JWT_SECRET, {
+            expiresIn: '6h'
+        });
+
+        await pool.query(
+            'UPDATE tokens SET access_token = ? WHERE refresh_token = ?',
+            [accessToken, refreshToken]
+        )
+
+        return res.status(200).json({
+            message: "Token refreshed.",
+            token: accessToken,
+            refreshToken: refreshToken,
+            user: payload
+        });
+
 
     } catch (error) {
-        next(error)
+        return res.status(500).json({
+            error: "Internal server error. Cannot refresh token."
+        })
     }
 };
 

@@ -1,31 +1,53 @@
 const { pool } = require('../../config/database')
+const { VALID_EMPLOYMENT_TYPES, VALID_SENIORITIES, VALID_REMOTE_OPTIONS } = require('../../constants/job.constants')
+import { v4 as uuidv4 } from 'uuid';
 
 const createJob = async (req, res) => {
     try {
-        const limit = parseInt(req.params.limit, 10) || 10
-        const offset = parseInt(req.params.offset, 10) || 10
+        const poster_id = req.user.poster_id;
 
-        const [jobs] = await pool.query(
-            'SELECT * FROM jobs LIMIT ? OFFSET ?',
-            [limit, offset]
+        const { company_id, title, role, description, description_json, employment_type, seniority, city, country, remote_option, salary_min, salary_max, currency, status, closed_at } = req.body;
+
+        if (!poster_id || !company_id || !title || !role) return res.status(400).json({
+            error: "Bad request. Could not get required items."
+        })
+
+        if (!VALID_EMPLOYMENT_TYPES.includes(employment_type) ||
+            !VALID_SENIORITIES.includes(seniority) ||
+            !VALID_REMOTE_OPTIONS.includes(remote_option)) {
+            return res.status(400).json({
+                error: "Invalid value for employment type, seniority, or remote option"
+            });
+        }
+
+        const search_vector = `${title} ${role} ${description || ''}`;
+        const jobId = uuidv4()
+
+        const insertedJob = await pool.query(
+            'INSERT INTO jobs(id, company_id, poster_id, title, description, description_json, employment_type, seniority, city, country, search_vector, remote_option, salary_min, salary_max, currency, status, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [jobId, company_id, poster_id, title, description, description_json, employment_type, seniority, city, country, search_vector, remote_option, salary_min, salary_max, currency, status, closed_at]
         )
 
-        if (jobs.length === 0) {
-            return res.status(200).json({
-                message: "No jobs found.",
-                jobs: []
+        console.log(JSON.stringify(insertedJob));
+
+        if (insertedJob.affectedRows === 0) {
+            return res.status(404).json({
+                error: `Job insertion failed.`
             });
         }
 
         return res.status(200).json({
-            message: "Jobs fetched successfully.",
-            jobs: jobs
+            message: "Job created successfully.",
+            id: jobId
         })
 
     } catch (error) {
-        console.log("Error while trying to get the jobs ", error.message);
+        console.log("Error while creating job: ", error.message);
+        if (connection) {
+            connection.rollback();
+        }
         return res.status(500).json({
-            error: "Could not get the jobs."
+            error: "Internal server error. Could not create the jobs."
         })
     }
 }
@@ -35,9 +57,17 @@ const getJobs = async (req, res) => {
         const limit = parseInt(req.params.limit, 10) || 10
         const offset = parseInt(req.params.offset, 10) || 10
 
+        if (limit < 1 || limit > 50) return res.status(400).json({
+            error: "Limit must be between 1 and 50."
+        });
+
+        if (offset < 0) return res.status(400).json({
+            error: "Offset cannot be negative."
+        });
+
         const [jobs] = await pool.query(
-            'SELECT * FROM jobs LIMIT ? OFFSET ?',
-            [limit, offset]
+            'SELECT * FROM jobs WHERE status IN (?) LIMIT ? OFFSET ? ',
+            [['open', 'closed'], limit, offset]
         )
 
         if (jobs.length === 0) {
@@ -166,6 +196,7 @@ const updateJob = async (req, res) => {
 }
 
 module.exports = {
+    createJob,
     getJobs,
     getJobById,
     deletejob,

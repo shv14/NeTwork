@@ -1,5 +1,75 @@
 const { pool } = require('../../config/database')
 
+const createUserProfile = async (req, res) => {
+    try {
+        const userId = req.params.id;
+
+        const { display_name, headline, bio, location, industry, avatar_media_id, cover_media_id, public_profile } = req.body;
+
+        if (!display_name || !bio || !location) return res.status(400).json({
+            error: "Bad request. Could not get required items."
+        })
+
+        const createdProfile = await pool.query(
+            'INSERT INTO user_profiles(user_id, display_name, headline, bio, location, industry, avatar_media_id, cover_media_id, public_profile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [userId, display_name, headline, bio, location, industry, avatar_media_id, cover_media_id, public_profile]
+        )
+
+        console.log(JSON.stringify(createdProfile));
+
+        if (createdProfile.affectedRows === 0) {
+            return res.status(404).json({
+                error: "User profile creation failed."
+            });
+        }
+
+        return res.status(200).json({
+            message: "User profile created successfully.",
+        })
+
+    } catch (error) {
+        console.log("Error while trying to create user profile ", error.message);
+        return res.status(500).json({
+            error: "Internal server error. Could not create the user profile."
+        })
+    }
+}
+
+const updateUserProfile = async (req, res) => {
+    try {
+        const userId = req.params.id;
+
+        const { display_name, headline, bio, location, industry, avatar_media_id, cover_media_id, public_profile } = req.body;
+
+        if (!display_name || !bio || !location) return res.status(400).json({
+            error: "Bad request. Could not get required items."
+        })
+
+        const updatedUser = await pool.query(
+            'UPDATE user_profiles SET display_name =?, headline=?, bio=?, location=?, industry=?, avatar_media_id=?, cover_media_id=?, public_profile=? WHERE user_id = ?',
+            [display_name, headline, bio, location, industry, avatar_media_id, cover_media_id, public_profile, userId]
+        )
+
+        console.log(JSON.stringify(updatedUser));
+
+        if (updatedUser.affectedRows === 0) {
+            return res.status(404).json({
+                error: "User profile creation failed."
+            });
+        }
+
+        return res.status(200).json({
+            message: "User profile created successfully.",
+        })
+
+    } catch (error) {
+        console.log("Error while trying to create user profile ", error.message);
+        return res.status(500).json({
+            error: "Internal server error. Could not create the user profile."
+        })
+    }
+}
+
 const getUsers = async (req, res) => {
     try {
         const limit = parseInt(req.params.limit, 10) || 10
@@ -100,7 +170,7 @@ const deleteUser = async (req, res) => {
     }
 }
 
-const blockUserFromApplying = async (req, res) => {
+const blockUser = async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -135,9 +205,11 @@ const blockUserFromApplying = async (req, res) => {
     }
 }
 
-module.exports = { 
-    getUsers, 
+module.exports = {
+    getUsers,
     getUserById,
     deleteUser,
-    blockUserFromApplying
+    blockUser,
+    createUserProfile,
+    updateUserProfile
 }

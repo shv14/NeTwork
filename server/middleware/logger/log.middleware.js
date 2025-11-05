@@ -11,7 +11,7 @@ const log = async (req, message, type, level) => {
 
         if (type && level) {
             await pool.query(
-                'INSERT INTO logs( id, email, message, type, level ) VALUES (?,?,?,?,?)', [req.id, req.email, message, type, level]
+                'INSERT INTO logs( id, email, message, type, level ) VALUES (?,?,?,?,?)', [req.user.id, req.email, message, type, level]
             )
         }
     } catch (error) {
